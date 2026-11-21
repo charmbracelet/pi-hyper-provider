@@ -338,9 +338,9 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 				.split("\n")
 				.filter(Boolean)
 				.map((line) => {
-					const [url, authorization] = line.split("\t");
+					const [url, authorization, sessionAffinity] = line.split("\t");
 					assert.ok(url);
-					return { url, authorization };
+					return { url, authorization, sessionAffinity };
 				});
 			assert.equal(
 				requests.some((request) => request.url.includes("/v1/provider")),
@@ -351,6 +351,15 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 				assert.equal(request.authorization, "Bearer fixture-api-key", `${mode}: ${request.url}`);
 			}
 			if (mode === "print" || mode === "json") {
+				const completion = requests.find((request) => request.url === "https://hyper.charm.land/v1/chat/completions");
+				assert.ok(completion?.sessionAffinity, `${mode}: Hyper needs x-session-affinity to pin sessions`);
+				if (mode === "json") {
+					const sessionEvent: unknown = JSON.parse(child.stdout.split("\n")[0] ?? "");
+					assert.ok(typeof sessionEvent === "object");
+					assert.ok(sessionEvent !== null);
+					assert.ok("id" in sessionEvent);
+					assert.equal(completion.sessionAffinity, sessionEvent.id);
+				}
 				assert.ok(child.stdout.includes("fixture response"), child.stdout);
 				assert.equal(child.stdout.includes("Prism →"), false);
 				assert.equal(child.stderr.includes("Prism →"), false);

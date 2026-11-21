@@ -90,6 +90,9 @@ function toProviderModel(model: ProviderModel): Model<"openai-completions"> {
 			supportsReasoningEffort,
 			thinkingFormat: "deepseek",
 			maxTokensField: "max_tokens",
+			// Hyper keys provider pinning and upstream prompt caches on x-session-affinity.
+			sendSessionAffinityHeaders: true,
+			sessionAffinityFormat: "openai-nosession",
 		},
 	};
 }

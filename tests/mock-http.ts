@@ -10,7 +10,10 @@ globalThis.fetch = async (input, init) => {
 	const url = request.url;
 	const logPath = process.env.HYPER_TEST_REQUEST_LOG;
 	assert.ok(logPath);
-	appendFileSync(logPath, `${url}\t${request.headers.get("Authorization") ?? ""}\n`);
+	appendFileSync(
+		logPath,
+		`${url}\t${request.headers.get("Authorization") ?? ""}\t${request.headers.get("X-Session-Affinity") ?? ""}\n`,
+	);
 	if (url === "https://hyper.charm.land/v1/credits") return Response.json({ balance: 42 });
 	if (url === "https://hyper.charm.land/v1/provider") {
 		return Response.json({
