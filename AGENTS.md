@@ -11,11 +11,11 @@ Pi package integrating Charm's Hyper inference provider with the rest of Pi.
   provides _most_ functionality we'll need, so before implementing anything
   yourself, peruse `./node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`
   and `./node_modules/@earendil-works/pi-coding-agent/docs/custom-provider.md`.
-	- @earendil-works/pi-coding-agent: Interactive coding agent CLI
-	- @earendil-works/pi-agent-core: Agent runtime with tool calling and state
-	  management
-	- @earendil-works/pi-ai: Unified multi-provider LLM API (OpenAI, Anthropic,
-	  Google, …)
+  - @earendil-works/pi-coding-agent: Interactive coding agent CLI
+  - @earendil-works/pi-agent-core: Agent runtime with tool calling and state
+    management
+  - @earendil-works/pi-ai: Unified multi-provider LLM API (OpenAI, Anthropic,
+    Google, …)
 
 ## Commands
 
