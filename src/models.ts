@@ -1,9 +1,10 @@
-import type { Model, ThinkingLevel, ThinkingLevelMap } from "@earendil-works/pi-ai";
+import type { Model, ModelThinkingLevel, ThinkingLevel, ThinkingLevelMap } from "@earendil-works/pi-ai";
 import { type Static, Type } from "typebox";
 import { Compile } from "typebox/compile";
 import { fetchJson } from "./http.js";
 import { HYPER_API_BASE_URL, HYPER_USER_AGENT, hyperJsonHeaders, PROVIDER_NAME } from "./hyper.js";
 import { parseSchema } from "./schema.js";
+import { type HyperModelDefaults, MODEL_THINKING_LEVELS } from "./thinking-default.js";
 
 const MODEL_FETCH_TIMEOUT_MS = 3_000;
 
@@ -62,6 +63,7 @@ const ProviderModelSchema = Type.Object(
 						minItems: 1,
 					}),
 				),
+				default_effort_level: Type.Optional(Type.String({ minLength: 1 })),
 			},
 			{ additionalProperties: true },
 		),
@@ -81,7 +83,7 @@ const ProviderPayloadValidator = Compile(ProviderPayloadSchema);
 
 type ProviderModel = Static<typeof ProviderModelSchema>;
 
-function toProviderModel(model: ProviderModel): Model<"openai-completions"> {
+function toProviderModel(model: ProviderModel): Model<"openai-completions"> & HyperModelDefaults {
 	const vision = model.capabilities.vision;
 	const thinking = model.reasoning.thinking;
 	const reasoningLevels = model.reasoning.effort_levels?.map((level) => level.value) ?? [];
@@ -98,6 +100,7 @@ function toProviderModel(model: ProviderModel): Model<"openai-completions"> {
 		headers: { "User-Agent": HYPER_USER_AGENT },
 		reasoning: thinkingLevelMap !== undefined,
 		thinkingLevelMap,
+		hyperDefaultThinkingLevel: defaultThinkingLevel(thinkingLevelMap, model.reasoning.default_effort_level),
 		input: vision ? ["text", "image"] : ["text"],
 		inputLimits:
 			vision && model.max_attachments !== undefined ? { images: { maxPerMessage: model.max_attachments } } : undefined,
@@ -119,6 +122,15 @@ function toProviderModel(model: ProviderModel): Model<"openai-completions"> {
 			sessionAffinityFormat: "openai-nosession",
 		},
 	};
+}
+
+// Pi levels are the map's keys; pick the one that sends Hyper's default effort.
+function defaultThinkingLevel(
+	map: ThinkingLevelMap | undefined,
+	effort: string | undefined,
+): ModelThinkingLevel | undefined {
+	if (map === undefined || effort === undefined) return undefined;
+	return MODEL_THINKING_LEVELS.find((level) => map[level] === effort);
 }
 
 function buildThinkingLevelMap(thinking: "always" | "toggleable", levels: string[]): ThinkingLevelMap {
@@ -143,7 +155,7 @@ export async function fetchHyperModels({
 }: {
 	signal: AbortSignal;
 	token: string | undefined;
-}): Promise<Model<"openai-completions">[]> {
+}): Promise<(Model<"openai-completions"> & HyperModelDefaults)[]> {
 	const payload = await fetchJson(`${HYPER_API_BASE_URL}/provider/v3`, {
 		headers: token ? hyperJsonHeaders({ Authorization: `Bearer ${token}` }) : undefined,
 		signal,

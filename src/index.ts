@@ -7,6 +7,7 @@ import { compressRequests } from "./compression.js";
 import type { CreditStatusRuntime } from "./credits.js";
 import { HYPER_API_BASE_URL, PROVIDER_DISPLAY_NAME, PROVIDER_NAME } from "./hyper.js";
 import { createNotifier } from "./notify.js";
+import { applyHyperDefaultThinkingLevel, applyHyperDefaultThinkingLevelAtStart } from "./thinking-default.js";
 
 type CreditStatusState =
 	| { kind: "idle" }
@@ -122,8 +123,9 @@ export default function (pi: ExtensionAPI) {
 		ctx.ui.setStatus(PROVIDER_NAME, undefined);
 	}
 
-	pi.on("session_start", (_event, ctx) => {
+	pi.on("session_start", (event, ctx) => {
 		notifier.activate(ctx);
+		if (event.reason === "startup" || event.reason === "new") applyHyperDefaultThinkingLevelAtStart(pi, ctx);
 		if (!ctx.hasUI) return;
 		if (ctx.model?.provider !== PROVIDER_NAME) {
 			deactivateCreditStatus(ctx, ctx.model);
@@ -212,6 +214,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("model_select", (event, ctx) => {
+		applyHyperDefaultThinkingLevel(pi, ctx, event.model);
 		if (!ctx.hasUI) return;
 		if (event.model.provider !== PROVIDER_NAME) {
 			deactivateCreditStatus(ctx, event.model);

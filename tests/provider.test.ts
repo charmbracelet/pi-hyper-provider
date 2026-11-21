@@ -92,6 +92,7 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 							{ value: "low", display: "Low" },
 							{ value: "high", display: "High" },
 						],
+						default_effort_level: "high",
 					},
 					capabilities: { vision: false, audio: false },
 				},
@@ -330,6 +331,24 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 		await restored.runtime.refresh({ providers: ["hyper"], allowNetwork: false });
 		assert.equal(requests, 1, "offline restoration must not fetch");
 		assert.equal(restored.runtime.getModel("hyper", "fixture-model")?.name, "Fixture model");
+		const restoredToggleable = restored.runtime.getModel("hyper", "fixture-toggleable");
+		assert.ok(restoredToggleable && "hyperDefaultThinkingLevel" in restoredToggleable);
+		assert.equal(restoredToggleable.hyperDefaultThinkingLevel, "high", "Hyper's default survives Pi's catalog cache");
+		// Pi alone would carry the current off level over and clamp it up to low.
+		assert.equal(restored.session.thinkingLevel, "off");
+		await restored.session.setModel(restoredToggleable);
+		assert.equal(restored.session.thinkingLevel, "high");
+		const restoredModel = restored.runtime.getModel("hyper", "fixture-model");
+		assert.ok(restoredModel);
+		restored.session.settingsManager.setModelThinkingLevel("hyper", "fixture-toggleable", "low");
+		await restored.session.setModel(restoredModel);
+		await restored.session.setModel(restoredToggleable);
+		assert.equal(restored.session.thinkingLevel, "low", "a per-model setting beats Hyper's default");
+		restored.session.settingsManager.removeModelThinkingLevel("hyper", "fixture-toggleable");
+		restored.session.settingsManager.setDefaultThinkingLevel("minimal");
+		await restored.session.setModel(restoredModel);
+		await restored.session.setModel(restoredToggleable);
+		assert.equal(restored.session.thinkingLevel, "low", "a global default beats Hyper's default");
 		fail = true;
 		const failed = await restored.runtime.refresh({ providers: ["hyper"], allowNetwork: true, force: true });
 		assert.ok(failed.errors.has("hyper"));
