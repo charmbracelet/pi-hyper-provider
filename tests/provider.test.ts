@@ -64,7 +64,7 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 	let requests = 0;
 	let fail = false;
 	globalThis.fetch = async (input, init) => {
-		assert.equal(String(input), "https://hyper.charm.land/v1/provider");
+		assert.equal(String(input), "https://hyper.charm.land/v1/provider/v3");
 		assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer fixture-api-key");
 		requests += 1;
 		if (fail) return new Response("Unavailable", { status: 503 });
@@ -73,13 +73,52 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 				{
 					id: "fixture-model",
 					name: "Fixture model",
-					cost_per_1m_in: 2,
-					cost_per_1m_out: 7,
-					cost_per_1m_in_cached: 1,
+					pricing: { input: 2, output: 7, cache_create: 1, cache_hit: 0.5 },
 					context_window: 8192,
 					default_max_tokens: 1024,
-					can_reason: false,
-					supports_attachments: true,
+					reasoning: { thinking: "" },
+					capabilities: { vision: true, audio: false },
+					max_attachments: 3,
+				},
+				{
+					id: "fixture-toggleable",
+					name: "Fixture toggleable",
+					pricing: { input: 1, output: 1 },
+					context_window: 8192,
+					default_max_tokens: 1024,
+					reasoning: {
+						thinking: "toggleable",
+						effort_levels: [
+							{ value: "low", display: "Low" },
+							{ value: "high", display: "High" },
+						],
+					},
+					capabilities: { vision: false, audio: false },
+				},
+				{
+					id: "fixture-none",
+					name: "Fixture none",
+					pricing: { input: 1, output: 1 },
+					context_window: 8192,
+					default_max_tokens: 1024,
+					reasoning: {
+						thinking: "toggleable",
+						effort_levels: [
+							{ value: "none", display: "None" },
+							{ value: "medium", display: "Medium" },
+						],
+						default_effort_level: "medium",
+					},
+					capabilities: { vision: false, audio: false },
+				},
+				{
+					id: "fixture-always",
+					name: "Fixture always",
+					pricing: { input: 1, output: 1 },
+					context_window: 8192,
+					default_max_tokens: 1024,
+					reasoning: { thinking: "always" },
+					capabilities: { vision: false, audio: false },
 				},
 			],
 		});
@@ -95,6 +134,25 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 		assert.equal(model.contextWindow, 8192);
 		assert.equal(model.maxTokens, 1024);
 		assert.deepEqual(model.input, ["text", "image"]);
+		assert.deepEqual(model.inputLimits, { images: { maxPerMessage: 3 } });
+		assert.equal(model.reasoning, false);
+		assert.deepEqual(
+			{ cacheRead: model.cost.cacheRead, cacheWrite: model.cost.cacheWrite },
+			{ cacheRead: 0.5, cacheWrite: 1 },
+		);
+		const toggleable = first.runtime.getModel("hyper", "fixture-toggleable");
+		assert.ok(toggleable);
+		assert.deepEqual(toggleable.input, ["text"]);
+		assert.equal(toggleable.reasoning, true);
+		assert.equal(toggleable.thinkingLevelMap?.off, null, "effort levels without none cannot turn thinking off");
+		assert.equal(toggleable.thinkingLevelMap?.medium, null);
+		assert.equal(toggleable.thinkingLevelMap?.high, "high");
+		assert.equal(first.runtime.getModel("hyper", "fixture-none")?.thinkingLevelMap?.off, "none");
+		const always = first.runtime.getModel("hyper", "fixture-always");
+		assert.ok(always);
+		assert.equal(always.reasoning, true);
+		assert.equal(always.thinkingLevelMap?.off, null);
+		assert.equal(always.thinkingLevelMap?.max, "max");
 		assert.equal((await first.runtime.getAuth(model))?.auth.apiKey, "fixture-api-key");
 		assert.equal(
 			(await first.session.extensionRunner.createContext().modelRegistry.getProviderAuth("hyper"))?.auth.apiKey,

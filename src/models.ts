@@ -29,20 +29,44 @@ const ON_OFF_THINKING_LEVEL_MAP: ThinkingLevelMap = {
 	max: "max",
 };
 
+// Mirrors catwalk v3's Model as served by Hyper's /provider/v3. Catwalk omits
+// zero cache prices, empty effort levels, and a zero max_attachments.
 const ProviderModelSchema = Type.Object(
 	{
 		id: Type.String({ minLength: 1 }),
 		name: Type.String({ minLength: 1 }),
-		cost_per_1m_in: Type.Number({ minimum: 0 }),
-		cost_per_1m_out: Type.Number({ minimum: 0 }),
-		cost_per_1m_in_cached: Type.Number({ minimum: 0 }),
-		cost_per_1m_out_cached: Type.Optional(Type.Number({ minimum: 0 })),
+		pricing: Type.Object(
+			{
+				input: Type.Number({ minimum: 0 }),
+				output: Type.Number({ minimum: 0 }),
+				cache_create: Type.Optional(Type.Number({ minimum: 0 })),
+				cache_hit: Type.Optional(Type.Number({ minimum: 0 })),
+			},
+			{ additionalProperties: true },
+		),
 		context_window: Type.Integer({ minimum: 1 }),
 		default_max_tokens: Type.Integer({ minimum: 1 }),
-		can_reason: Type.Boolean(),
-		reasoning_levels: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })),
-		default_reasoning_effort: Type.Optional(Type.String({ minLength: 1 })),
-		supports_attachments: Type.Boolean(),
+		reasoning: Type.Object(
+			{
+				// Empty means Hyper leaves thinking to the upstream, as with Prism's
+				// router. Like "never", it gets no Pi thinking controls, so requests
+				// carry no thinking fields and the upstream default applies.
+				thinking: Type.Union([
+					Type.Literal("always"),
+					Type.Literal("never"),
+					Type.Literal("toggleable"),
+					Type.Literal(""),
+				]),
+				effort_levels: Type.Optional(
+					Type.Array(Type.Object({ value: Type.String({ minLength: 1 }) }, { additionalProperties: true }), {
+						minItems: 1,
+					}),
+				),
+			},
+			{ additionalProperties: true },
+		),
+		capabilities: Type.Object({ vision: Type.Boolean() }, { additionalProperties: true }),
+		max_attachments: Type.Optional(Type.Integer({ minimum: 1 })),
 	},
 	{ additionalProperties: true },
 );
@@ -58,14 +82,12 @@ const ProviderPayloadValidator = Compile(ProviderPayloadSchema);
 type ProviderModel = Static<typeof ProviderModelSchema>;
 
 function toProviderModel(model: ProviderModel): Model<"openai-completions"> {
-	const input: ("text" | "image")[] = model.supports_attachments ? ["text", "image"] : ["text"];
-	const reasoningLevels = model.reasoning_levels ?? [];
+	const vision = model.capabilities.vision;
+	const thinking = model.reasoning.thinking;
+	const reasoningLevels = model.reasoning.effort_levels?.map((level) => level.value) ?? [];
 	const supportsReasoningEffort = reasoningLevels.length > 0;
-	const thinkingLevelMap = supportsReasoningEffort
-		? buildThinkingLevelMap(reasoningLevels)
-		: model.can_reason
-			? ON_OFF_THINKING_LEVEL_MAP
-			: undefined;
+	const thinkingLevelMap =
+		thinking === "always" || thinking === "toggleable" ? buildThinkingLevelMap(thinking, reasoningLevels) : undefined;
 
 	return {
 		id: model.id,
@@ -74,14 +96,16 @@ function toProviderModel(model: ProviderModel): Model<"openai-completions"> {
 		provider: PROVIDER_NAME,
 		baseUrl: HYPER_API_BASE_URL,
 		headers: { "User-Agent": HYPER_USER_AGENT },
-		reasoning: model.can_reason,
+		reasoning: thinkingLevelMap !== undefined,
 		thinkingLevelMap,
-		input,
+		input: vision ? ["text", "image"] : ["text"],
+		inputLimits:
+			vision && model.max_attachments !== undefined ? { images: { maxPerMessage: model.max_attachments } } : undefined,
 		cost: {
-			input: model.cost_per_1m_in,
-			output: model.cost_per_1m_out,
-			cacheRead: model.cost_per_1m_out_cached ?? 0,
-			cacheWrite: model.cost_per_1m_in_cached,
+			input: model.pricing.input,
+			output: model.pricing.output,
+			cacheRead: model.pricing.cache_hit ?? 0,
+			cacheWrite: model.pricing.cache_create ?? 0,
 		},
 		contextWindow: model.context_window,
 		maxTokens: model.default_max_tokens,
@@ -97,12 +121,15 @@ function toProviderModel(model: ProviderModel): Model<"openai-completions"> {
 	};
 }
 
-function buildThinkingLevelMap(levels: string[]): ThinkingLevelMap | undefined {
-	if (levels.length === 0) return undefined;
+function buildThinkingLevelMap(thinking: "always" | "toggleable", levels: string[]): ThinkingLevelMap {
+	// Like Crush, treat effort levels as the complete set of choices: a model
+	// with levels turns thinking off only when Hyper lists a disabled level.
+	// Toggleable models without levels switch thinking on and off instead.
+	if (levels.length === 0)
+		return thinking === "toggleable" ? ON_OFF_THINKING_LEVEL_MAP : { ...ON_OFF_THINKING_LEVEL_MAP, off: null };
 	const availableLevels = new Set<string>(levels);
-	const disabledReasoningLevel = levels.find((level) => level === "off" || level === "none") ?? null;
 	const result: ThinkingLevelMap = {
-		off: disabledReasoningLevel,
+		off: thinking === "toggleable" ? (levels.find((level) => level === "off" || level === "none") ?? null) : null,
 	};
 	for (const level of PI_THINKING_LEVELS) {
 		result[level] = availableLevels.has(level) ? level : null;
@@ -117,11 +144,11 @@ export async function fetchHyperModels({
 	signal: AbortSignal;
 	token: string | undefined;
 }): Promise<Model<"openai-completions">[]> {
-	const payload = await fetchJson(`${HYPER_API_BASE_URL}/provider`, {
+	const payload = await fetchJson(`${HYPER_API_BASE_URL}/provider/v3`, {
 		headers: token ? hyperJsonHeaders({ Authorization: `Bearer ${token}` }) : undefined,
 		signal,
 		timeoutMs: MODEL_FETCH_TIMEOUT_MS,
 	});
-	const provider = parseSchema(ProviderPayloadValidator, payload, "Hyper /provider response");
+	const provider = parseSchema(ProviderPayloadValidator, payload, "Hyper /provider/v3 response");
 	return provider.models.map(toProviderModel);
 }

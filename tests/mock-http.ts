@@ -16,19 +16,17 @@ globalThis.fetch = async (input, init) => {
 		`${url}\t${request.headers.get("Authorization") ?? ""}\t${request.headers.get("X-Session-Affinity") ?? ""}\t${request.headers.get("Content-Encoding") ?? ""}\n`,
 	);
 	if (url === "https://hyper.charm.land/v1/credits") return Response.json({ balance: 42 });
-	if (url === "https://hyper.charm.land/v1/provider") {
+	if (url === "https://hyper.charm.land/v1/provider/v3") {
 		return Response.json({
 			models: [
 				{
 					id: "fixture-model",
 					name: "Refreshed fixture",
-					cost_per_1m_in: 2,
-					cost_per_1m_out: 7,
-					cost_per_1m_in_cached: 1,
+					pricing: { input: 2, output: 7, cache_create: 1 },
 					context_window: 8192,
 					default_max_tokens: 1024,
-					can_reason: false,
-					supports_attachments: true,
+					reasoning: { thinking: "" },
+					capabilities: { vision: true, audio: false },
 				},
 			],
 		});
