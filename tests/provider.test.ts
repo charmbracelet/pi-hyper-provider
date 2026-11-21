@@ -25,7 +25,7 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 	timeout: 60_000,
 }, async () => {
 	const { InMemoryCredentialStore } = await import("@earendil-works/pi-ai");
-	const { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager } = await import(
+	const { createAgentSession, DefaultResourceLoader, keyHint, keyText, ModelRuntime, SessionManager } = await import(
 		"@earendil-works/pi-coding-agent"
 	);
 	const credentials = new InMemoryCredentialStore();
@@ -248,7 +248,7 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 			assert.ok(savedEntry);
 			for (const data of [null, { modelName: 42 }, { modelName: "bad\u001b[31m" }, { modelId: "bad\nline" }]) {
 				assert.equal(
-					renderer({ ...savedEntry, data }, { expanded: false }, theme),
+					renderer({ ...savedEntry, data }, { expanded: false, keyHint, keyText }, theme),
 					undefined,
 					"reject unsafe saved labels",
 				);
@@ -259,7 +259,7 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 			] as const) {
 				const entry = entries[index];
 				assert.ok(entry);
-				const component = renderer(entry, { expanded: false }, theme);
+				const component = renderer(entry, { expanded: false, keyHint, keyText }, theme);
 				assert.ok(component);
 				assert.ok(
 					component
