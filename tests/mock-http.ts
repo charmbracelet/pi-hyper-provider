@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 
 // Pi captures the original fetch here and preserves overrides installed afterward.
 await import("../node_modules/@earendil-works/pi-coding-agent/dist/core/http-dispatcher.js");
@@ -12,7 +13,7 @@ globalThis.fetch = async (input, init) => {
 	assert.ok(logPath);
 	appendFileSync(
 		logPath,
-		`${url}\t${request.headers.get("Authorization") ?? ""}\t${request.headers.get("X-Session-Affinity") ?? ""}\n`,
+		`${url}\t${request.headers.get("Authorization") ?? ""}\t${request.headers.get("X-Session-Affinity") ?? ""}\t${request.headers.get("Content-Encoding") ?? ""}\n`,
 	);
 	if (url === "https://hyper.charm.land/v1/credits") return Response.json({ balance: 42 });
 	if (url === "https://hyper.charm.land/v1/provider") {
@@ -33,6 +34,11 @@ globalThis.fetch = async (input, init) => {
 		});
 	}
 	if (url === "https://hyper.charm.land/v1/chat/completions") {
+		// Decode as Hyper does, so a body compressed wrongly fails here.
+		const raw = Buffer.from(await request.arrayBuffer());
+		const encoding = request.headers.get("Content-Encoding");
+		const body = encoding === "br" ? brotliDecompressSync(raw) : encoding === "gzip" ? gunzipSync(raw) : raw;
+		assert.equal(JSON.parse(body.toString()).model, "fixture-model");
 		const chunk = {
 			id: "fixture",
 			object: "chat.completion.chunk",

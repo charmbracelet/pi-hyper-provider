@@ -338,9 +338,9 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 				.split("\n")
 				.filter(Boolean)
 				.map((line) => {
-					const [url, authorization, sessionAffinity] = line.split("\t");
+					const [url, authorization, sessionAffinity, contentEncoding] = line.split("\t");
 					assert.ok(url);
-					return { url, authorization, sessionAffinity };
+					return { url, authorization, sessionAffinity, contentEncoding };
 				});
 			assert.equal(
 				requests.some((request) => request.url.includes("/v1/provider")),
@@ -353,6 +353,7 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 			if (mode === "print" || mode === "json") {
 				const completion = requests.find((request) => request.url === "https://hyper.charm.land/v1/chat/completions");
 				assert.ok(completion?.sessionAffinity, `${mode}: Hyper needs x-session-affinity to pin sessions`);
+				assert.equal(completion.contentEncoding, "br", `${mode}: Pi sends Hyper compressed bodies`);
 				if (mode === "json") {
 					const sessionEvent: unknown = JSON.parse(child.stdout.split("\n")[0] ?? "");
 					assert.ok(typeof sessionEvent === "object");

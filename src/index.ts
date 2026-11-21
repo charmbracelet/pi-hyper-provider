@@ -3,6 +3,7 @@ import { createProvider, envApiKeyAuth, lazyOAuth, type OAuthAuth } from "@earen
 import { openAICompletionsApi } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { compressRequests } from "./compression.js";
 import type { CreditStatusRuntime } from "./credits.js";
 import { HYPER_API_BASE_URL, PROVIDER_DISPLAY_NAME, PROVIDER_NAME } from "./hyper.js";
 import { createNotifier } from "./notify.js";
@@ -192,7 +193,7 @@ export default function (pi: ExtensionAPI) {
 				const { fetchHyperModels } = await import("./models.js");
 				return fetchHyperModels({ signal, token });
 			},
-			api: openAICompletionsApi(),
+			api: compressRequests(openAICompletionsApi()),
 		}),
 	);
 
