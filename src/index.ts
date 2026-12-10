@@ -141,7 +141,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("after_provider_response", (event) => {
 		if (!collectingPrismRoute) return;
-		// Collect only during the assistant request, not between-turn compaction.
+		// Pi fires this for each HTTP response of the assistant request, errors
+		// and retried attempts included. Each one replaces the route, so the
+		// response that served the message wins.
 		const modelName = prismLabel(event.headers["x-prism-model-name"]);
 		const modelId = prismLabel(event.headers["x-prism-model-id"]);
 		prismRoute = modelName || modelId ? { modelName, modelId } : undefined;
