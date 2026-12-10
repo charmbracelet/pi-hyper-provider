@@ -20,10 +20,58 @@ type PendingCreditStatusRefresh = {
 	model: ExtensionContext["model"];
 };
 
-function prismLabel(value: string | undefined): string | undefined {
-	return value !== undefined && value.trim() !== "" && value.length <= 200 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
+// What Prism reports about the model that served a turn. Hyper sends each
+// field in its own header and omits any it doesn't know, so an ID can arrive
+// without its name, and an effort only when the router chose one.
+type PrismRoute = {
+	modelName: string | undefined;
+	modelId: string | undefined;
+	effortName: string | undefined;
+	effortId: string | undefined;
+};
+
+// Parses one label from a response header or a saved route. Both are
+// untrusted, and a label reaches the terminal, so it must be one short line.
+function prismLabel(value: unknown): string | undefined {
+	return typeof value === "string" &&
+		value.trim() !== "" &&
+		value.length <= 200 &&
+		!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
 		? value.trim()
 		: undefined;
+}
+
+function prismRouteFromHeaders(headers: Record<string, string>): PrismRoute | undefined {
+	const modelName = prismLabel(headers["x-prism-model-name"]);
+	const modelId = prismLabel(headers["x-prism-model-id"]);
+	// Hyper sends an effort only beside a routed model, so none is lost here.
+	if (modelName === undefined && modelId === undefined) return undefined;
+	return {
+		modelName,
+		modelId,
+		effortName: prismLabel(headers["x-prism-model-effort-name"]),
+		effortId: prismLabel(headers["x-prism-model-effort-id"]),
+	};
+}
+
+// A saved route may predate a field, or someone may have edited the session
+// file, so any field can be missing or hold any value.
+function prismRouteFromEntry(data: { readonly [K in keyof PrismRoute]?: unknown }): PrismRoute {
+	return {
+		modelName: prismLabel(data.modelName),
+		modelId: prismLabel(data.modelId),
+		effortName: prismLabel(data.effortName),
+		effortId: prismLabel(data.effortId),
+	};
+}
+
+function prismRouteLabel(route: PrismRoute): string | undefined {
+	const model = route.modelName ?? route.modelId;
+	if (model === undefined) return undefined;
+	// Hyper names an effort only when the routed model defines that level. A
+	// bare ID can be a level Hyper replaced with the model's default, so the ID
+	// never labels the route.
+	return route.effortName === undefined ? model : `${model} (${route.effortName})`;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -32,15 +80,12 @@ export default function (pi: ExtensionAPI) {
 	let pendingCreditStatusRefresh: PendingCreditStatusRefresh | undefined;
 	let creditStatusRefreshWork: ReturnType<typeof setImmediate> | undefined;
 	let collectingPrismRoute = false;
-	let prismRoute: { modelName: string | undefined; modelId: string | undefined } | undefined;
+	let prismRoute: PrismRoute | undefined;
 
 	pi.registerEntryRenderer("hyper-prism-route", (entry, _options, theme) => {
 		const data = entry.data;
 		if (typeof data !== "object" || data === null) return;
-		const modelName =
-			"modelName" in data && typeof data.modelName === "string" ? prismLabel(data.modelName) : undefined;
-		const modelId = "modelId" in data && typeof data.modelId === "string" ? prismLabel(data.modelId) : undefined;
-		const label = modelName ?? modelId;
+		const label = prismRouteLabel(prismRouteFromEntry(data));
 		if (label) {
 			return new Text(`${theme.fg("muted", "Prism")} ${theme.fg("dim", "→")} ${theme.fg("muted", label)}`, 0, 0);
 		}
@@ -144,9 +189,7 @@ export default function (pi: ExtensionAPI) {
 		// Pi fires this for each HTTP response of the assistant request, errors
 		// and retried attempts included. Each one replaces the route, so the
 		// response that served the message wins.
-		const modelName = prismLabel(event.headers["x-prism-model-name"]);
-		const modelId = prismLabel(event.headers["x-prism-model-id"]);
-		prismRoute = modelName || modelId ? { modelName, modelId } : undefined;
+		prismRoute = prismRouteFromHeaders(event.headers);
 	});
 
 	pi.on("message_end", (event) => {

@@ -226,10 +226,21 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 			assert.equal(runner.createContext().hasUI, mode === "tui" || mode === "rpc");
 			const start = routes().length;
 			const responses: Record<string, string>[] = [
-				{ "x-prism-model-name": " GLM 5.3 Flash ", "x-prism-model-id": "glm-5.3-flash" },
+				{
+					"x-prism-model-name": " GLM 5.3 Flash ",
+					"x-prism-model-id": "glm-5.3-flash",
+					"x-prism-model-effort-name": " High ",
+					"x-prism-model-effort-id": "high",
+				},
 				{ "x-prism-model-name": "GLM 5.3 Flash" },
-				{ "x-prism-model-id": "glm-5.3-flash" },
+				{ "x-prism-model-id": "glm-5.3-flash", "x-prism-model-effort-id": "custom" },
+				{
+					"x-prism-model-name": "GLM 5.3 Flash",
+					"x-prism-model-effort-name": "bad\nline",
+					"x-prism-model-effort-id": "high",
+				},
 				{},
+				{ "x-prism-model-effort-name": "High", "x-prism-model-effort-id": "high" },
 				{ "x-prism-model-name": "  " },
 				{ "x-prism-model-name": "bad\u001b[31m" },
 				{ "x-prism-model-name": "bad\nline" },
@@ -249,9 +260,10 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 					.slice(start)
 					.map((entry) => entry.data),
 				[
-					{ modelName: "GLM 5.3 Flash", modelId: "glm-5.3-flash" },
-					{ modelName: "GLM 5.3 Flash", modelId: undefined },
-					{ modelName: undefined, modelId: "glm-5.3-flash" },
+					{ modelName: "GLM 5.3 Flash", modelId: "glm-5.3-flash", effortName: "High", effortId: "high" },
+					{ modelName: "GLM 5.3 Flash", modelId: undefined, effortName: undefined, effortId: undefined },
+					{ modelName: undefined, modelId: "glm-5.3-flash", effortName: undefined, effortId: "custom" },
+					{ modelName: "GLM 5.3 Flash", modelId: undefined, effortName: undefined, effortId: "high" },
 				],
 				`${mode} routing entries`,
 			);
@@ -288,8 +300,13 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 			.getEntries()
 			.filter((entry) => entry.type === "custom")
 			.filter((entry) => entry.customType === "hyper-prism-route");
-		assert.equal(entries.length, 12, "routes survive reopening the JSONL session");
-		assert.deepEqual(entries[0]?.data, { modelName: "GLM 5.3 Flash", modelId: "glm-5.3-flash" });
+		assert.equal(entries.length, 16, "routes survive reopening the JSONL session");
+		assert.deepEqual(entries[0]?.data, {
+			modelName: "GLM 5.3 Flash",
+			modelId: "glm-5.3-flash",
+			effortName: "High",
+			effortId: "high",
+		});
 		assert.deepEqual(
 			restored.sessionManager.buildSessionContext().messages.map((message) => message.role),
 			["assistant"],
@@ -305,20 +322,33 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 			assert.ok(theme);
 			const savedEntry = entries[0];
 			assert.ok(savedEntry);
-			for (const data of [null, { modelName: 42 }, { modelName: "bad\u001b[31m" }, { modelId: "bad\nline" }]) {
+			for (const data of [
+				null,
+				{ modelName: 42 },
+				{ modelName: "bad\u001b[31m" },
+				{ modelId: "bad\nline" },
+				{ effortName: "High", effortId: "high" },
+			]) {
 				assert.equal(
 					renderer({ ...savedEntry, data }, { expanded: false, keyHint, keyText }, theme),
 					undefined,
 					"reject unsafe saved labels",
 				);
 			}
-			for (const [index, label] of [
-				[0, "GLM 5.3 Flash"],
-				[2, "glm-5.3-flash"],
-			] as const) {
-				const entry = entries[index];
-				assert.ok(entry);
-				const component = renderer(entry, { expanded: false, keyHint, keyText }, theme);
+			// Saved entry data is untyped JSON, as the renderer receives it.
+			const labels: (readonly [data: unknown, label: string])[] = [
+				[entries[0]?.data, "GLM 5.3 Flash (High)"],
+				[entries[1]?.data, "GLM 5.3 Flash"],
+				// Hyper serves an unnamed effort at the model's default, so its ID never shows.
+				[entries[2]?.data, "glm-5.3-flash"],
+				[entries[3]?.data, "GLM 5.3 Flash"],
+				[{ modelId: "glm-5.3-flash", effortName: 42 }, "glm-5.3-flash"],
+				// Routes saved before Hyper reported efforts.
+				[{ modelName: "GLM 5.3 Flash", modelId: "glm-5.3-flash" }, "GLM 5.3 Flash"],
+			];
+			for (const [data, label] of labels) {
+				assert.ok(data);
+				const component = renderer({ ...savedEntry, data }, { expanded: false, keyHint, keyText }, theme);
 				assert.ok(component);
 				assert.ok(
 					component
@@ -447,6 +477,7 @@ test("Pi loads Hyper, persists refreshed models, restores offline, and retains t
 				const prismEntry = child.stdout.indexOf('"customType":"hyper-prism-route"');
 				assert.ok(assistantMessageEnd >= 0, child.stdout);
 				assert.ok(prismEntry > assistantMessageEnd, child.stdout);
+				assert.ok(child.stdout.includes('"effortName":"High","effortId":"high"'), child.stdout);
 			}
 			if (mode === "rpc") assert.ok(child.stdout.includes('"command":"get_state"'), child.stdout);
 		}

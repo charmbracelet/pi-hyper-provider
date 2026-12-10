@@ -49,6 +49,8 @@ globalThis.fetch = async (input, init) => {
 				"Content-Type": "text/event-stream",
 				"X-Prism-Model-Name": "GLM 5.3 Flash",
 				"X-Prism-Model-Id": "glm-5.3-flash",
+				"X-Prism-Model-Effort-Name": "High",
+				"X-Prism-Model-Effort-Id": "high",
 			},
 		});
 	}
