@@ -26,6 +26,7 @@ mise run fmt # format all files with Biome; run often
 mise run lint # lint all files with Biome; run often
 mise run typecheck # check types with tsc; run often
 mise run check # biome check --write, then typecheck sequentially; run before committing/ending your turn
+mise run test # run the regression tests in tests/; run before committing/ending your turn
 mise run lint ::: typecheck # lint and typecheck in parallel
 ```
 
@@ -39,7 +40,7 @@ mise run release:publish -- --tag <tag> [--otp <otp>]
 
 ## Gotchas
 
-- There is no test script in this package right now; validate with the narrowest
-  relevant command above, then `mise run check` when feasible.
+- Validate with the narrowest relevant command above, then `mise run check` and
+  `mise run test` when feasible.
 - Do not bypass `mise` with raw `npm` unless strictly necessary; mise tasks may
   do additional work.
