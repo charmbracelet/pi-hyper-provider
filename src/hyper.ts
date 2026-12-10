@@ -11,7 +11,6 @@ export const PROVIDER_NAME = "hyper";
 export const PROVIDER_DISPLAY_NAME = "Charm Hyper";
 export const HYPER_BASE_URL = "https://hyper.charm.land";
 export const HYPER_API_BASE_URL = `${HYPER_BASE_URL}/v1`;
-export const HYPER_API_KEY = "$HYPER_API_KEY";
 export const HYPER_USER_AGENT = `${packageName}/${packageJson.version}`;
 
 export function hyperProviderDir(): string {
