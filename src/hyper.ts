@@ -9,9 +9,25 @@ const packageName = packageJson.name.split("/").at(-1) ?? "pi-hyper-provider";
 
 export const PROVIDER_NAME = "hyper";
 export const PROVIDER_DISPLAY_NAME = "Charm Hyper";
-export const HYPER_BASE_URL = "https://hyper.charm.land";
+const DEFAULT_HYPER_BASE_URL = "https://hyper.charm.land";
+export const HYPER_BASE_URL = resolveHyperBaseUrl();
 export const HYPER_API_BASE_URL = `${HYPER_BASE_URL}/v1`;
 export const HYPER_USER_AGENT = `${packageName}/${packageJson.version}`;
+
+function resolveHyperBaseUrl(): string {
+	const raw = process.env.HYPER_URL?.trim();
+	if (!raw) return DEFAULT_HYPER_BASE_URL;
+	let parsed: URL;
+	try {
+		parsed = new URL(raw);
+	} catch (err) {
+		throw new Error(`Invalid HYPER_URL: ${raw}`, { cause: err });
+	}
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+		throw new Error(`Invalid HYPER_URL protocol "${parsed.protocol}": HYPER_URL must be an http(s) URL`);
+	}
+	return raw.replace(/\/+$/, "");
+}
 
 export function hyperProviderDir(): string {
 	return path.join(getAgentDir(), "hyper-provider");

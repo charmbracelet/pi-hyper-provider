@@ -11,6 +11,7 @@ const agentDir = mkdtempSync(path.join(tmpdir(), "pi-hyper-provider-test-"));
 process.env.PI_CODING_AGENT_DIR = agentDir;
 delete process.env.PI_OFFLINE;
 delete process.env.HYPER_API_KEY;
+delete process.env.HYPER_URL;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async () => {
 	throw new Error("Unexpected network request in provider tests");

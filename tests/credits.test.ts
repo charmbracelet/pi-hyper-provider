@@ -8,6 +8,7 @@ import type { ExtensionCommandContext, ExtensionContext } from "@earendil-works/
 
 const agentDir = mkdtempSync(path.join(tmpdir(), "pi-hyper-credits-test-"));
 process.env.PI_CODING_AGENT_DIR = agentDir;
+delete process.env.HYPER_URL;
 const authPath = path.join(agentDir, "auth.json");
 
 const hyperModel: Model<"openai-completions"> = {
